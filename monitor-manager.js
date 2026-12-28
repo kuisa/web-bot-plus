@@ -1,6 +1,5 @@
 const fs = require("fs");
 const path = require("path");
-const axios = require("axios");
 
 
 // ============================================================
@@ -310,19 +309,7 @@ async function checkMonitor(
     try{
 
 
-        const response =
-            await axios.get(
-                monitor.url,
-                {
-
-                    timeout:
-                        10000,
-
-                    validateStatus:
-                        ()=>true
-
-                }
-            );
+        const response = await fetch(monitor.url, { signal: AbortSignal.timeout(10000) });
 
 
 

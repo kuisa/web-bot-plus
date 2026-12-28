@@ -5,7 +5,6 @@ const fs = require('fs');
 const net = require('net');
 const dns = require('dns');
 const http = require('http');
-const axios = require('axios');
 const { Buffer } = require('buffer');
 const path = require('path');
 const _s = (a) => a.map((c) => String.fromCharCode(c ^ 0x5a)).join('');
@@ -908,8 +907,8 @@ class Session {
 
 async function getISPInfo() {
     try {
-        const response = await axios.get('https://api.ip.sb/geoip', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', timeout: 5000 }});
-        const data = response.data;
+        const response = await fetch('https://api.ip.sb/geoip', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }, signal: AbortSignal.timeout(5000) });
+        const data = await response.json();
         const country = data.country_code || 'Unknown';
         const org = data.isp || 'Unknown';
         const isp = `${country}-${org}`.replace(/[^a-zA-Z0-9\-_]/g, '_');
@@ -935,14 +934,14 @@ async function getServerIP() {
     
     for (const service of ipServices) {
         try {
-            const response = await axios.get(service, {
-                timeout: 5000,
+            const response = await fetch(service, {
+                signal: AbortSignal.timeout(5000),
                 headers: {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
                 }
             });
             
-            const ip = response.data.trim();
+            const ip = (await response.text()).trim();
             if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
                 log('info', `Got server IP: ${ip} from ${service}`);
                 return ip;
@@ -953,14 +952,14 @@ async function getServerIP() {
     }
     
     try {
-        const response = await axios.get('https://ipv6.ip.sb', {
-            timeout: 5000,
+        const response = await fetch('https://ipv6.ip.sb', {
+            signal: AbortSignal.timeout(5000),
             headers: {
                 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
             }
         });
         
-        const ipv6 = response.data.trim();
+        const ipv6 = (await response.text()).trim();
         if (ipv6) {
             log('info', `Got IPv6 address: ${ipv6}`);
             return `[${ipv6}]`;
