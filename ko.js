@@ -2,9 +2,9 @@
 const fs = require("fs");
 const os = require("os");
 
-// ===== 探针配置：这里留空就读取环境变量 KOMARI_ENDPOINT / KOMARI_TOKEN =====
-const KOMARI_ENDPOINT_DEFAULT = "";   // 例: https://komari.example.com
-const KOMARI_TOKEN_DEFAULT = "";      // 例: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+// ===== probe config: leave blank to use env KOMARI_ENDPOINT / KOMARI_TOKEN =====
+const KOMARI_ENDPOINT_DEFAULT = "";   // e.g. https://komari.example.com
+const KOMARI_TOKEN_DEFAULT = "";      // e.g. xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
 
 const ENDPOINT = (process.env.KOMARI_ENDPOINT || KOMARI_ENDPOINT_DEFAULT || "http://127.0.0.1:25774").replace(/\/+$/, "");
 const TOKEN = (process.env.KOMARI_TOKEN || KOMARI_TOKEN_DEFAULT || "").trim();
