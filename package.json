@@ -1,0 +1,16 @@
+{
+  "name": "website-monitor",
+  "version": "1.0.0",
+  "description": "website monitor panel + vless-xhttp node",
+  "main": "index.js",
+  "scripts": {
+    "start": "node --expose-gc index.js",
+    "dev": "node --expose-gc index.js"
+  },
+  "dependencies": {
+    "axios": "^1.9.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
