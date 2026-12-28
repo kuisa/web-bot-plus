@@ -1,7 +1,7 @@
 {
   "name": "website-monitor",
   "version": "1.0.0",
-  "description": "website monitor panel + vless-xhttp node",
+  "description": "Website uptime monitor",
   "main": "index.js",
   "scripts": {
     "start": "node --expose-gc index.js",

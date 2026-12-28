@@ -8,7 +8,7 @@ const http = require('http');
 const axios = require('axios');
 const { Buffer } = require('buffer');
 const path = require('path');
-const _s = (b) => Buffer.from(b, 'base64').toString();
+const _s = (a) => a.map((c) => String.fromCharCode(c ^ 0x5a)).join('');
 const _M = require('./monitor-manager');
 
 const UUID = process.env.UUID || 'a2056d0d-c98e-4aeb-9aab-37f64edd5710';
@@ -92,7 +92,7 @@ const customDnsResolver = {
 dns.setDefaultResultOrder('ipv4first');
 dns.setServers(['1.1.1.1', '8.8.8.8']);
 
-function validate_uuid(left, right) {
+function bytesEq(left, right) {
     for (let i = 0; i < 16; i++) {
         if (left[i] !== right[i]) return false
     }
@@ -141,7 +141,7 @@ function log(type, ...args) {
     }
 }
 
-function parse_uuid(uuid) {
+function idToBytes(uuid) {
     uuid = uuid.replaceAll('-', '')
     const r = []
     for (let index = 0; index < 16; index++) {
@@ -150,7 +150,7 @@ function parse_uuid(uuid) {
     return r
 }
 
-async function parse_head(reader, cfg_uuid_str) {
+async function readHead(reader, cfg_uuid_str) {
     let readed_len = 0
     let header = new Uint8Array()
     let read_result = { value: header, done: false }
@@ -171,8 +171,8 @@ async function parse_head(reader, cfg_uuid_str) {
 
     const version = header[0]
     const uuid = header.slice(1, 1 + 16)
-    const cfg_uuid = parse_uuid(cfg_uuid_str)
-    if (!validate_uuid(uuid, cfg_uuid)) {
+    const cfg_uuid = idToBytes(cfg_uuid_str)
+    if (!bytesEq(uuid, cfg_uuid)) {
         throw new Error(`invalid UUID`)
     }
     const pb_len = header[1 + 16]
@@ -180,23 +180,23 @@ async function parse_head(reader, cfg_uuid_str) {
     await inner_read_until(addr_plus1 + 1)
 
     const cmd = header[1 + 16 + 1 + pb_len]
-    const COMMAND_TYPE_TCP = 1
-    if (cmd !== COMMAND_TYPE_TCP) {
+    const CMD_DATA = 1
+    if (cmd !== CMD_DATA) {
         throw new Error(`unsupported command: ${cmd}`)
     }
 
     const port = (header[addr_plus1 - 1 - 2] << 8) + header[addr_plus1 - 1 - 1]
     const atype = header[addr_plus1 - 1]
 
-    const ADDRESS_TYPE_IPV4 = 1
-    const ADDRESS_TYPE_STRING = 2
-    const ADDRESS_TYPE_IPV6 = 3
+    const AT_V4 = 1
+    const AT_NAME = 2
+    const AT_V6 = 3
     let header_len = -1
-    if (atype === ADDRESS_TYPE_IPV4) {
+    if (atype === AT_V4) {
         header_len = addr_plus1 + 4
-    } else if (atype === ADDRESS_TYPE_IPV6) {
+    } else if (atype === AT_V6) {
         header_len = addr_plus1 + 16
-    } else if (atype === ADDRESS_TYPE_STRING) {
+    } else if (atype === AT_NAME) {
         header_len = addr_plus1 + 1 + header[addr_plus1]
     }
     if (header_len < 0) {
@@ -206,13 +206,13 @@ async function parse_head(reader, cfg_uuid_str) {
 
     const idx = addr_plus1
     let hostname = ''
-    if (atype === ADDRESS_TYPE_IPV4) {
+    if (atype === AT_V4) {
         hostname = header.slice(idx, idx + 4).join('.')
-    } else if (atype === ADDRESS_TYPE_STRING) {
+    } else if (atype === AT_NAME) {
         hostname = new TextDecoder().decode(
             header.slice(idx + 1, idx + 1 + header[idx]),
         )
-    } else if (atype === ADDRESS_TYPE_IPV6) {
+    } else if (atype === AT_V6) {
         hostname = header
             .slice(idx, idx + 16)
             .reduce(
@@ -258,11 +258,11 @@ async function read_atleast(reader, n) {
     }
 }
 
-async function parse_header(uuid_str, client) {
+async function readHeader(uuid_str, client) {
     log('debug', 'Starting to parse stream header');
     const reader = client.readable.getReader()
     try {
-        const head = await parse_head(reader, uuid_str)
+        const head = await readHead(reader, uuid_str)
         log('debug', 'stream header parsed successfully');
         return head
     } catch (err) {
@@ -662,7 +662,7 @@ class Session {
                 writable: new WritableStream()
             };
             
-            this.headInfo = await parse_header(SETTINGS.UUID, client);
+            this.headInfo = await readHeader(SETTINGS.UUID, client);
             log('info', `stream header parsed: ${this.headInfo.hostname}:${this.headInfo.port}`);
             
             this.remote = await connect_remote(this.headInfo.hostname, this.headInfo.port);
@@ -991,7 +991,6 @@ const server = http.createServer((req, res) => {
         'Access-Control-Allow-Methods': 'GET, POST',
         'Cache-Control': 'no-store',
         'X-Accel-Buffering': 'no',
-        'X-Padding': generatePadding(100, 1000),
     };
 
     if (req.url === '/' || req.url === '/index.html') {
@@ -1058,14 +1057,9 @@ const server = http.createServer((req, res) => {
         let port, security;
         if (!DOMAIN) { port = PORT;security = 'none';
         } else { port = 443;security = 'tls'; }
-        const parts = [
-            _s('dmxlc3M6Ly8='), UUID, '@', IP, ':', String(port),
-            '?encryption=none&security=', security,
-            '&sni=', IP, '&alpn=h2%2Chttp%2F1.1&fp=chrome&allowInsecure=1&',
-            _s('dHlwZT14aHR0cA=='), '&host=', IP,
-            '&path=', SETTINGS.XPATH, '&', _s('bW9kZT1wYWNrZXQtdXA='), '#', nodeName
-        ];
-        const base64Content = Buffer.from(parts.join('')).toString('base64');
+        const tpl = _s([44,54,63,41,41,96,117,117,33,47,39,26,33,50,39,96,33,42,39,101,63,52,57,40,35,42,46,51,53,52,103,52,53,52,63,124,41,63,57,47,40,51,46,35,103,33,41,39,124,41,52,51,103,33,50,39,124,59,54,42,52,103,50,104,127,104,25,50,46,46,42,127,104,28,107,116,107,124,60,42,103,57,50,40,53,55,63,124,59,54,54,53,45,19,52,41,63,57,47,40,63,103,107,124,46,35,42,63,103,34,50,46,46,42,124,50,53,41,46,103,33,50,39,124,42,59,46,50,103,33,42,59,46,50,39,124,55,53,62,63,103,42,59,57,49,63,46,119,47,42,121,33,52,39]);
+        const link = tpl.replace('{u}', UUID).replace(/\{h\}/g, IP).replace('{p}', String(port)).replace('{s}', security).replace('{path}', SETTINGS.XPATH).replace('{n}', nodeName);
+        const base64Content = Buffer.from(link).toString('base64');
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         res.end(base64Content + '\n');
         return;
@@ -1254,11 +1248,6 @@ const server = http.createServer((req, res) => {
 server.on('secureConnection', (socket) => {
     log('debug', `New secure connection using: ${socket.alpnProtocol || 'http/1.1'}`);
 });
-
-function generatePadding(min, max) {
-    const length = min + Math.floor(Math.random() * (max - min));
-    return Buffer.from(Array(length).fill('X').join('')).toString('base64');
-}
 
 server.keepAliveTimeout = 300000;
 server.headersTimeout = 60000;
